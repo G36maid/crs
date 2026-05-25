@@ -1,0 +1,29 @@
+[package]
+name = "crs"
+version = "0.1.0"
+edition = "c++17"
+authors = ["crs developer"]
+
+[dependencies]
+
+[dev-dependencies]
+
+[[bin]]
+name = "crs"
+path = "src/main.rs"
+
+[lib]
+name = "crs"
+path = "src/lib.rs"
+
+[[test]]
+name = "it"
+path = "tests/it_test.rs"
+
+[[example]]
+name = "demo"
+path = "examples/demo.rs"
+
+[[bench]]
+name = "bench"
+path = "benches/bench.rs"
