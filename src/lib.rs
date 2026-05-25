@@ -1,125 +1,125 @@
-// lib.rs — library root (like Rust's src/lib.rs)
-// This file defines the public API of the crate.
-
 #ifndef CRS_LIB_RS
 #define CRS_LIB_RS
 
-#include <string>
-#include <vector>
-#include <optional>
-#include <functional>
-#include <numeric>
+// ── C++23 standard headers replace hand-rolled Rust analogues ──
 #include <algorithm>
+#include <concepts>
+#include <expected>
+#include <format>
+#include <functional>
 #include <iostream>
-#include <sstream>
+#include <numeric>
+#include <optional>
+#include <ranges>
+#include <source_location>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace crs {
 
-// Result<T, E> — Rust-style error handling
-template<typename T, typename E>
-class Result {
-public:
-    enum class Tag { Ok, Err };
-
-    static Result Ok(T value) {
-        Result r;
-        r.tag_ = Tag::Ok;
-        r.ok_val_ = std::move(value);
-        return r;
-    }
-
-    static Result Err(E error) {
-        Result r;
-        r.tag_ = Tag::Err;
-        r.err_val_ = std::move(error);
-        return r;
-    }
-
-    bool is_ok() const { return tag_ == Tag::Ok; }
-    bool is_err() const { return tag_ == Tag::Err; }
-
-    const T& unwrap() const {
-        if (tag_ != Tag::Ok) {
-            std::cerr << "called unwrap() on an Err value" << std::endl;
-            std::exit(1);
-        }
-        return ok_val_;
-    }
-
-    T unwrap_or(T default_val) const {
-        return is_ok() ? ok_val_ : default_val;
-    }
-
-    const E& unwrap_err() const {
-        if (tag_ != Tag::Err) {
-            std::cerr << "called unwrap_err() on an Ok value" << std::endl;
-            std::exit(1);
-        }
-        return err_val_;
-    }
-
-private:
-    Tag tag_;
-    T ok_val_;
-    E err_val_;
-};
-
-// Option<T> — Rust-style optional
-template<typename T>
-using Option = std::optional<T>;
-
-// Vec<T> — Rust-style vector
+// ── Type aliases (Rust naming) ──
 template<typename T>
 using Vec = std::vector<T>;
 
-// String — Rust-style string
 using String = std::string;
 
-// println! macro analog
-template<typename... Args>
-void println(const std::string& fmt, Args&&... args) {
-    // Simple version — just print the format string
-    // A real implementation would handle {} placeholders
-    std::cout << fmt << std::endl;
-}
-
-// format! macro analog
-inline String format(const String& s) { return s; }
-
-// iter().map().collect() style
-template<typename T, typename F>
-auto map(const Vec<T>& v, F fn) -> Vec<decltype(fn(std::declval<T>()))> {
-    Vec<decltype(fn(std::declval<T>()))> result;
-    result.reserve(v.size());
-    std::transform(v.begin(), v.end(), std::back_inserter(result), fn);
-    return result;
-}
-
-// iter().filter().collect() style
-template<typename T, typename F>
-Vec<T> filter(const Vec<T>& v, F predicate) {
-    Vec<T> result;
-    std::copy_if(v.begin(), v.end(), std::back_inserter(result), predicate);
-    return result;
-}
-
-// sum
 template<typename T>
-T sum(const Vec<T>& v) {
-    return std::accumulate(v.begin(), v.end(), T{});
+using Option = std::optional<T>;
+
+template<typename T, typename E>
+using Result = std::expected<T, E>;
+
+// ── Concepts (Rust trait bounds) ──
+template<typename T>
+concept Numeric = std::integral<T> || std::floating_point<T>;
+
+template<typename F, typename T>
+concept Mapper = std::invocable<F, T>;
+
+template<typename F, typename T>
+concept Predicate = std::predicate<F, T>;
+
+// ── panic! — terminate with source location ──
+[[noreturn]] inline void panic(
+    std::string_view msg,
+    std::source_location loc = std::source_location::current()
+) {
+    std::cerr << std::format("thread 'main' panicked at {}:{}\n  {}\n",
+        loc.file_name(), loc.line(), msg);
+    std::exit(101);
 }
 
-// fmt::Display analog
+// ── println! — std::format based, real {} placeholder support ──
+template<typename... Args>
+void println(std::format_string<Args...> fmt, Args&&... args) {
+    std::cout << std::format(fmt, std::forward<Args>(args)...) << '\n';
+}
+
+// ── eprintln! ──
+template<typename... Args>
+void eprintln(std::format_string<Args...> fmt, Args&&... args) {
+    std::cerr << std::format(fmt, std::forward<Args>(args)...) << '\n';
+}
+
+// ── format! ──
+template<typename... Args>
+String format(std::format_string<Args...> fmt, Args&&... args) {
+    return std::format(fmt, std::forward<Args>(args)...);
+}
+
+// ── dbg! — Rust-style debug print, returns the value ──
+template<typename T>
+T dbg(const T& val, std::source_location loc = std::source_location::current()) {
+    std::cerr << std::format("[{}:{}] = {}\n", loc.file_name(), loc.line(), val);
+    return val;
+}
+
+// ── iter().map().collect() via std::ranges ──
+template<std::ranges::range R, Mapper<std::ranges::range_reference_t<R>> F>
+auto map(R&& range, F fn) {
+    using Elem = std::ranges::range_reference_t<R>;
+    using Out = std::invoke_result_t<F, Elem>;
+    Vec<Out> result;
+    result.reserve(std::ranges::size(range));
+    std::ranges::transform(std::forward<R>(range), std::back_inserter(result), fn);
+    return result;
+}
+
+// ── iter().filter().collect() via std::ranges ──
+template<std::ranges::range R, Predicate<std::ranges::range_reference_t<R>> F>
+auto filter(R&& range, F pred) {
+    using Elem = std::ranges::range_value_t<R>;
+    Vec<Elem> result;
+    std::ranges::copy_if(std::forward<R>(range), std::back_inserter(result), pred);
+    return result;
+}
+
+// ── iter().sum() ──
+template<std::ranges::range R>
+requires Numeric<std::ranges::range_value_t<R>>
+auto sum(R&& range) -> std::ranges::range_value_t<R> {
+    using T = std::ranges::range_value_t<R>;
+    return std::accumulate(std::ranges::begin(range), std::ranges::end(range), T{});
+}
+
+// ── iter().enumerate() ──
+template<std::ranges::range R>
+auto enumerate(R&& range) {
+    return std::views::zip(std::views::iota(0uz), std::forward<R>(range));
+}
+
+// ── to_string — uses std::format ──
 template<typename T>
 String to_string(const T& val) {
-    std::ostringstream oss;
-    oss << val;
-    return oss.str();
+    return std::format("{}", val);
 }
 
-    String greeting(const String& name) {
-        return "Hello, " + name + "!";
-    }
+// ── pub fn greeting ──
+String greeting(std::string_view name) {
+    return std::format("Hello, {}!", name);
+}
 
 } // namespace crs
 
