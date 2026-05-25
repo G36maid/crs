@@ -1,79 +1,105 @@
-// tests/it_test.rs — integration test (like Rust's tests/)
-// Compile: g++ -std=c++17 -I../src -o test_it tests/it_test.rs
-
 #include "../src/lib.rs"
 
 #include <cassert>
-#include <iostream>
 
 using namespace crs;
 
-void test_greeting() {
-    String result = greeting("crs");
-    assert(result == "Hello, crs!");
-    std::cout << "  test_greeting ... ok" << std::endl;
-}
-
-void test_map() {
-    Vec<int> v = {1, 2, 3};
-    auto doubled = map(v, [](int x) { return x * 2; });
-    assert(doubled.size() == 3);
-    assert(doubled[0] == 2);
-    assert(doubled[1] == 4);
-    assert(doubled[2] == 6);
-    std::cout << "  test_map ... ok" << std::endl;
-}
-
-void test_filter() {
-    Vec<int> v = {1, 2, 3, 4, 5, 6};
-    auto evens = filter(v, [](int x) { return x % 2 == 0; });
-    assert(evens.size() == 3);
-    std::cout << "  test_filter ... ok" << std::endl;
-}
-
-void test_sum() {
-    Vec<int> v = {1, 2, 3, 4, 5};
-    assert(sum(v) == 15);
-    std::cout << "  test_sum ... ok" << std::endl;
-}
-
-void test_result_ok() {
-    auto r = Result<int, String>::Ok(42);
-    assert(r.is_ok());
-    assert(!r.is_err());
-    assert(r.unwrap() == 42);
-    assert(r.unwrap_or(0) == 42);
-    std::cout << "  test_result_ok ... ok" << std::endl;
-}
-
-void test_result_err() {
-    auto r = Result<int, String>::Err(String("fail"));
-    assert(r.is_err());
-    assert(r.unwrap_or(-1) == -1);
-    std::cout << "  test_result_err ... ok" << std::endl;
-}
-
-void test_option() {
-    Option<int> some = 10;
-    Option<int> none = std::nullopt;
-    assert(some.has_value());
-    assert(!none.has_value());
-    assert(some.value_or(0) == 10);
-    assert(none.value_or(0) == 0);
-    std::cout << "  test_option ... ok" << std::endl;
+template<typename F>
+void run_test(const char* name, F fn) {
+    fn();
+    println("  {} ... ok", name);
 }
 
 int main() {
-    std::cout << "running 7 tests" << std::endl;
+    int passed = 0;
+    constexpr int total = 10;
 
-    test_greeting();
-    test_map();
-    test_filter();
-    test_sum();
-    test_result_ok();
-    test_result_err();
-    test_option();
+    println("running {} tests", total);
 
-    std::cout << "\ntest result: ok. 7 passed; 0 failed; 0 measured" << std::endl;
-    return 0;
+    run_test("test_greeting", [&] {
+        auto result = greeting("crs");
+        assert(result == "Hello, crs!");
+        passed++;
+    });
+
+    run_test("test_map", [&] {
+        Vec<int> v = {1, 2, 3};
+        auto doubled = map(v, [](int x) { return x * 2; });
+        assert(doubled.size() == 3);
+        assert((doubled == Vec<int>{2, 4, 6}));
+        passed++;
+    });
+
+    run_test("test_filter", [&] {
+        Vec<int> v = {1, 2, 3, 4, 5, 6};
+        auto evens = filter(v, [](int x) { return x % 2 == 0; });
+        assert(evens.size() == 3);
+        assert((evens == Vec<int>{2, 4, 6}));
+        passed++;
+    });
+
+    run_test("test_sum", [&] {
+        Vec<int> v = {1, 2, 3, 4, 5};
+        assert(sum(v) == 15);
+        passed++;
+    });
+
+    run_test("test_result_ok", [&] {
+        Result<int, String> r = 42;
+        assert(r.has_value());
+        assert(!r.has_value() == false);
+        assert(r.value() == 42);
+        assert(r.value_or(0) == 42);
+        passed++;
+    });
+
+    run_test("test_result_err", [&] {
+        Result<int, String> r = std::unexpected("fail");
+        assert(!r.has_value());
+        assert(r.value_or(-1) == -1);
+        assert(r.error() == "fail");
+        passed++;
+    });
+
+    run_test("test_option", [&] {
+        Option<int> some = 10;
+        Option<int> none = std::nullopt;
+        assert(some.has_value());
+        assert(!none.has_value());
+        assert(some.value_or(0) == 10);
+        assert(none.value_or(0) == 0);
+        passed++;
+    });
+
+    run_test("test_enumerate", [&] {
+        Vec<int> v = {10, 20, 30};
+        Vec<std::pair<size_t, int>> pairs;
+        for (auto [i, val] : enumerate(v)) {
+            pairs.emplace_back(i, val);
+        }
+        assert(pairs.size() == 3);
+        assert(pairs[0].second == 10);
+        assert(pairs[2].first == 2);
+        passed++;
+    });
+
+    run_test("test_ranges_pipeline", [&] {
+        Vec<int> v = {1, 2, 3, 4, 5, 6};
+        auto result = sum(
+            v
+            | std::views::filter([](int x) { return x % 2 == 0; })
+            | std::views::transform([](int x) { return x * x; })
+        );
+        assert(result == 4 + 16 + 36);
+        passed++;
+    });
+
+    run_test("test_format_placeholders", [&] {
+        auto s = format("{} + {} = {}", 1, 2, 3);
+        assert(s == "1 + 2 = 3");
+        passed++;
+    });
+
+    println("\ntest result: ok. {} passed; 0 failed; 0 measured", passed);
+    return passed == total ? 0 : 1;
 }

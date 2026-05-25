@@ -1,10 +1,6 @@
-// benches/bench.rs — benchmark (like Rust's benches/)
-// Simple microbenchmark — no external deps.
-
 #include "../src/lib.rs"
 
 #include <chrono>
-#include <iostream>
 
 using namespace crs;
 using hrclock = std::chrono::high_resolution_clock;
@@ -12,26 +8,24 @@ using hrclock = std::chrono::high_resolution_clock;
 int main() {
     constexpr int N = 1'000'000;
 
-    // Build a large Vec
-    Vec<int> data;
-    data.reserve(N);
-    for (int i = 0; i < N; ++i) {
-        data.push_back(i);
-    }
+    Vec<int> data(N);
+    std::iota(data.begin(), data.end(), 0);
 
-    // Benchmark: filter + map + sum
     auto start = hrclock::now();
 
-    auto evens = filter(data, [](int x) { return x % 2 == 0; });
-    auto doubled = map(evens, [](int x) { return x * 2; });
-    long long total = sum(doubled);
+    auto total = sum(
+        data
+        | std::views::filter([](int x) { return x % 2 == 0; })
+        | std::views::transform([](int x) { return x * 2; })
+    );
 
-    auto end = hrclock::now();
-    auto ms = std::chrono::duration_cast<std::chrono::microseconds>(end - start).count();
+    auto elapsed = std::chrono::duration_cast<std::chrono::microseconds>(
+        hrclock::now() - start
+    );
 
-    std::cout << "bench: filter + map + sum over " << N << " elements" << std::endl;
-    std::cout << "  result = " << total << std::endl;
-    std::cout << "  time   = " << ms << " us" << std::endl;
+    println("bench: ranges pipeline over {} elements", N);
+    println("  result = {}", total);
+    println("  time   = {} us", elapsed.count());
 
     return 0;
 }
